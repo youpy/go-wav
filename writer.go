@@ -32,6 +32,10 @@ func NewWriter(w io.Writer, numSamples uint32, numChannels uint16, sampleRate ui
 }
 
 func (w *Writer) WriteSamples(samples []Sample) (err error) {
+	if err = checkChannelCount(int(w.Format.NumChannels)); err != nil {
+		return err
+	}
+
 	bitsPerSample := w.Format.BitsPerSample
 	numChannels := w.Format.NumChannels
 	bytesPerSample := int(bitsPerSample/8) * int(numChannels)

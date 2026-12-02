@@ -1,6 +1,7 @@
 package wav
 
 import (
+	"fmt"
 	"io"
 )
 
@@ -28,4 +29,12 @@ type WavData struct {
 
 type Sample struct {
 	Values [2]int
+}
+
+func checkChannelCount(n int) error {
+	maxChannels := len(Sample{}.Values)
+	if n > maxChannels {
+		return fmt.Errorf("wav: %d channels not supported (max %d)", n, maxChannels)
+	}
+	return nil
 }
