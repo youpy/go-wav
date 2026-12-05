@@ -1,6 +1,8 @@
 package wav
 
 import (
+	"bytes"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"io/ioutil"
@@ -178,4 +180,30 @@ func BenchmarkReadSamples(b *testing.B) {
 			}
 		})
 	}
+}
+
+func TestReadSamplesRejectsMoreThanTwoChannels(t *testing.T) {
+	maxChannels := len(Sample{}.Values)
+	for _, channels := range []uint16{3, 6} {
+		channels := channels
+		t.Run(fmt.Sprintf("%dch", channels), func(t *testing.T) {
+			// One frame is enough; ReadSamples indexes every channel.
+			frame := make([]int16, channels)
+			reader := NewReader(pcm16(channels, frame))
+			samples, err := reader.ReadSamples(1)
+			assert.Equal(t, 0, len(samples))
+			assert.Error(t, err, fmt.Sprintf("wav: %d channels not supported (max %d)", channels, maxChannels))
+		})
+	}
+}
+
+// pcm16 builds a 16-bit little-endian PCM WAV. samples is interleaved.
+func pcm16(numChannels uint16, samples []int16) *bytes.Reader {
+	frames := len(samples) / int(numChannels)
+	buf := &bytes.Buffer{}
+	NewWriter(buf, uint32(frames), numChannels, 8000, 16)
+	for _, sample := range samples[:frames*int(numChannels)] {
+		binary.Write(buf, binary.LittleEndian, sample)
+	}
+	return bytes.NewReader(buf.Bytes())
 }

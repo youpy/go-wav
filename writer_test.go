@@ -348,6 +348,19 @@ func TestWriteSamplesSuccessfulDestination(t *testing.T) {
 	}
 }
 
+func TestWriteSamplesRejectsMoreThanTwoChannels(t *testing.T) {
+	maxChannels := len(Sample{}.Values)
+	for _, channels := range []uint16{3, 6} {
+		channels := channels
+		t.Run(fmt.Sprintf("%dch", channels), func(t *testing.T) {
+			var buf bytes.Buffer
+			writer := NewWriter(&buf, 1, channels, 8000, 16)
+			err := writer.WriteSamples([]Sample{{Values: [2]int{1, -1}}})
+			assert.EqualError(t, err, fmt.Sprintf("wav: %d channels not supported (max %d)", channels, maxChannels))
+		})
+	}
+}
+
 func BenchmarkWriteSamples(b *testing.B) {
 	n := 4096
 	samples := []Sample{}
