@@ -1,10 +1,10 @@
 module github.com/youpy/go-wav
 
-go 1.17
+go 1.26.3
 
 require (
 	github.com/stretchr/testify v1.9.0
-	github.com/youpy/go-riff v0.1.0
+	github.com/youpy/go-riff v0.1.2-0.20261130133756-7aa446f6de37
 	github.com/zaf/g711 v1.4.0
 	gotest.tools v2.2.0+incompatible
 )

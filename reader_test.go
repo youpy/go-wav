@@ -8,6 +8,7 @@ import (
 	"io/ioutil"
 	"math"
 	"os"
+	"strings"
 	"testing"
 
 	"gotest.tools/assert"
@@ -91,7 +92,7 @@ func TestReadMulaw(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	assert.Equal(t, "4.59125s", duration.String())
+	assert.Equal(t, "4.591125s", duration.String())
 
 	samples, err := reader.ReadSamples(1)
 	if err != nil {
@@ -136,7 +137,7 @@ func TestReadAlaw(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	assert.Equal(t, "4.59125s", duration.String())
+	assert.Equal(t, "4.591125s", duration.String())
 
 	samples, err := reader.ReadSamples(1)
 	if err != nil {
@@ -153,6 +154,37 @@ func TestReadAlaw(t *testing.T) {
 	assert.Equal(t, len(bytes), int(reader.WavData.Size)-(1*blockAlign))
 
 	t.Logf("Data size: %d", len(bytes))
+}
+
+func TestReadOddSizedData(t *testing.T) {
+	// PCM, mono, 8000 Hz, 8 bits, 3 bytes of data (80 81 82), then the pad byte
+	file := strings.NewReader("RIFF\x28\x00\x00\x00WAVE" +
+		"fmt \x10\x00\x00\x00\x01\x00\x01\x00\x40\x1f\x00\x00\x40\x1f\x00\x00\x01\x00\x08\x00" +
+		"data\x03\x00\x00\x00\x80\x81\x82\x00")
+
+	reader := NewReader(file)
+	duration, err := reader.Duration()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assert.Equal(t, "375µs", duration.String())
+
+	var values []int
+	for {
+		samples, err := reader.ReadSamples()
+		for _, sample := range samples {
+			values = append(values, sample.Values[0])
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	assert.DeepEqual(t, []int{128, 129, 130}, values)
 }
 
 func BenchmarkReadSamples(b *testing.B) {

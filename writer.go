@@ -12,6 +12,9 @@ import (
 type Writer struct {
 	io.Writer
 	Format *WavFormat
+
+	dataSize uint32
+	written  uint32
 }
 
 func NewWriter(w io.Writer, numSamples uint32, numChannels uint16, sampleRate uint32, bitsPerSample uint16) (writer *Writer) {
@@ -19,10 +22,11 @@ func NewWriter(w io.Writer, numSamples uint32, numChannels uint16, sampleRate ui
 	byteRate := sampleRate * uint32(blockAlign)
 	format := &WavFormat{AudioFormatPCM, numChannels, sampleRate, byteRate, blockAlign, bitsPerSample}
 	dataSize := numSamples * uint32(format.BlockAlign)
-	riffSize := 4 + 8 + 16 + 8 + dataSize
+	// an odd-sized data chunk is followed by a pad byte (see WriteSamples)
+	riffSize := 4 + 8 + 16 + 8 + dataSize + dataSize%2
 	riffWriter := riff.NewWriter(w, []byte("WAVE"), riffSize)
 
-	writer = &Writer{riffWriter, format}
+	writer = &Writer{Writer: riffWriter, Format: format, dataSize: dataSize}
 	riffWriter.WriteChunk([]byte("fmt "), 16, func(w io.Writer) {
 		binary.Write(w, binary.LittleEndian, format)
 	})
@@ -50,11 +54,17 @@ func (w *Writer) WriteSamples(samples []Sample) (err error) {
 		}
 	}
 
+	// write the pad byte once the last byte of an odd-sized data chunk is written
+	if w.dataSize%2 == 1 && w.written < w.dataSize && w.written+uint32(len(by)) == w.dataSize {
+		by = append(by, 0)
+	}
+
 	bufWriter := bufio.NewWriter(w.Writer)
 	_, err = bufWriter.Write(by)
 	if err != nil {
 		return err
 	}
+	w.written += uint32(len(by))
 	return bufWriter.Flush()
 }
 
