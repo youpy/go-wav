@@ -207,3 +207,56 @@ func pcm16(numChannels uint16, samples []int16) *bytes.Reader {
 	}
 	return bytes.NewReader(buf.Bytes())
 }
+
+func TestReadSamplesPreserves24BitFrameAlignment(t *testing.T) {
+	for _, numChannels := range []uint16{1, 2} {
+		numChannels := numChannels
+		t.Run(fmt.Sprintf("%dch", numChannels), func(t *testing.T) {
+			const totalFrames = 2000
+			want := make([]Sample, totalFrames)
+			for i := 0; i < totalFrames; i++ {
+				want[i].Values[0] = (i*1009)%500000 - 250000
+				if numChannels == 2 {
+					want[i].Values[1] = -((i*2003)%500000 - 250000)
+				}
+			}
+
+			buf := &bytes.Buffer{}
+			w := NewWriter(buf, uint32(totalFrames), numChannels, 44100, 24)
+			if err := w.WriteSamples(want); err != nil {
+				t.Fatal(err)
+			}
+
+			reader := NewReader(bytes.NewReader(buf.Bytes()))
+
+			// Reading 1 sample primes bufio.Reader's 4096-byte buffer, leaving
+			// 4096 - blockAlign bytes buffered (not divisible by 3 or 6).
+			var got []Sample
+			first, err := reader.ReadSamples(1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, first...)
+
+			for {
+				chunk, err := reader.ReadSamples(2048)
+				if err == io.EOF {
+					break
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, chunk...)
+			}
+
+			assert.Equal(t, len(want), len(got))
+			for i := range want {
+				for ch := uint16(0); ch < numChannels; ch++ {
+					if got[i].Values[ch] != want[i].Values[ch] {
+						t.Fatalf("sample %d ch %d: got %d, want %d", i, ch, got[i].Values[ch], want[i].Values[ch])
+					}
+				}
+			}
+		})
+	}
+}

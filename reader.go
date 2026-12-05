@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/binary"
 	"errors"
+	"io"
 	"math"
 	"time"
 
@@ -86,10 +87,16 @@ func (r *Reader) ReadSamples(params ...uint32) (samples []Sample, err error) {
 	bitsPerSample := int(format.BitsPerSample)
 
 	bytes = make([]byte, numSamples*blockAlign)
-	n, err = r.Read(bytes)
-
+	n, err = io.ReadFull(r, bytes)
 	if err != nil {
-		return
+		if err == io.ErrUnexpectedEOF {
+			if n < blockAlign {
+				return nil, io.EOF
+			}
+			err = nil
+		} else {
+			return
+		}
 	}
 
 	numSamples = n / blockAlign
