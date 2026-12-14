@@ -388,3 +388,32 @@ func BenchmarkWriteSamples(b *testing.B) {
 		}
 	})
 }
+
+func TestWriteOddSizedData(t *testing.T) {
+	var buf bytes.Buffer
+
+	// 3 bytes of 8-bit mono data, written in two calls
+	writer := NewWriter(&buf, 3, 1, 8000, 8)
+	assert.NoError(t, writer.WriteSamples([]Sample{{Values: [2]int{0x80}}, {Values: [2]int{0x81}}}))
+	assert.NoError(t, writer.WriteSamples([]Sample{{Values: [2]int{0x82}}}))
+
+	data := buf.Bytes()
+	assert.Equal(t, 48, len(data))
+	assert.Equal(t, []byte{0x28, 0, 0, 0}, data[4:8])            // RIFF size includes the pad byte
+	assert.Equal(t, []byte{3, 0, 0, 0}, data[40:44])             // the data chunk size does not
+	assert.Equal(t, []byte{0x80, 0x81, 0x82, 0x00}, data[44:48]) // pad byte after the last sample
+
+	reader := NewReader(bytes.NewReader(data))
+	var values []int
+	for {
+		samples, err := reader.ReadSamples()
+		for _, sample := range samples {
+			values = append(values, reader.IntValue(sample, 0))
+		}
+		if err == io.EOF {
+			break
+		}
+		assert.NoError(t, err)
+	}
+	assert.Equal(t, []int{0x80, 0x81, 0x82}, values)
+}
