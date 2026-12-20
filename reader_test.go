@@ -292,3 +292,83 @@ func TestReadSamplesPreserves24BitFrameAlignment(t *testing.T) {
 		})
 	}
 }
+
+func makeRawWAV(format WavFormat, data []byte) *bytes.Reader {
+	pad := len(data) % 2
+	riffSize := uint32(4 + 8 + 16 + 8 + len(data) + pad)
+	buf := &bytes.Buffer{}
+	buf.WriteString("RIFF")
+	binary.Write(buf, binary.LittleEndian, riffSize)
+	buf.WriteString("WAVE")
+	buf.WriteString("fmt ")
+	binary.Write(buf, binary.LittleEndian, uint32(16))
+	binary.Write(buf, binary.LittleEndian, format)
+	buf.WriteString("data")
+	binary.Write(buf, binary.LittleEndian, uint32(len(data)))
+	buf.Write(data)
+	if pad == 1 {
+		buf.WriteByte(0)
+	}
+	return bytes.NewReader(buf.Bytes())
+}
+
+func TestReadSamplesRejectsInvalidFormat(t *testing.T) {
+	cases := []struct {
+		name   string
+		format WavFormat
+	}{
+		{
+			name:   "zero block align",
+			format: WavFormat{AudioFormat: AudioFormatPCM, NumChannels: 1, SampleRate: 8000, BlockAlign: 0, BitsPerSample: 16},
+		},
+		{
+			name:   "undersized block align",
+			format: WavFormat{AudioFormat: AudioFormatPCM, NumChannels: 2, SampleRate: 8000, BlockAlign: 2, BitsPerSample: 16},
+		},
+		{
+			name:   "zero bits per sample",
+			format: WavFormat{AudioFormat: AudioFormatPCM, NumChannels: 1, SampleRate: 8000, BlockAlign: 2, BitsPerSample: 0},
+		},
+		{
+			name:   "non-byte-aligned bits per sample",
+			format: WavFormat{AudioFormat: AudioFormatPCM, NumChannels: 1, SampleRate: 8000, BlockAlign: 2, BitsPerSample: 12},
+		},
+		{
+			name:   "ieee float non-32-bit",
+			format: WavFormat{AudioFormat: AudioFormatIEEEFloat, NumChannels: 1, SampleRate: 8000, BlockAlign: 2, BitsPerSample: 16},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reader := NewReader(makeRawWAV(tc.format, []byte{0, 0, 0, 0}))
+			samples, err := reader.ReadSamples(1)
+			assert.Equal(t, 0, len(samples))
+			assert.Check(t, err != nil)
+		})
+	}
+}
+
+func TestDurationRejectsZeroRateOrBlockAlign(t *testing.T) {
+	cases := []struct {
+		name   string
+		format WavFormat
+	}{
+		{
+			name:   "zero block align",
+			format: WavFormat{AudioFormat: AudioFormatPCM, NumChannels: 1, SampleRate: 8000, BlockAlign: 0, BitsPerSample: 16},
+		},
+		{
+			name:   "zero sample rate",
+			format: WavFormat{AudioFormat: AudioFormatPCM, NumChannels: 1, SampleRate: 0, BlockAlign: 2, BitsPerSample: 16},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reader := NewReader(makeRawWAV(tc.format, []byte{0, 0, 0, 0}))
+			_, err := reader.Duration()
+			assert.Check(t, err != nil)
+		})
+	}
+}
