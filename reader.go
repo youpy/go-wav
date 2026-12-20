@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"time"
@@ -49,6 +50,10 @@ func (r *Reader) Duration() (time.Duration, error) {
 		return 0.0, err
 	}
 
+	if format.BlockAlign == 0 || format.SampleRate == 0 {
+		return 0, fmt.Errorf("wav: invalid format (block align %d, sample rate %d)", format.BlockAlign, format.SampleRate)
+	}
+
 	sec := float64(r.WavData.Size) / float64(format.BlockAlign) / float64(format.SampleRate)
 
 	return time.Duration(sec*1000000000) * time.Nanosecond, nil
@@ -85,6 +90,15 @@ func (r *Reader) ReadSamples(params ...uint32) (samples []Sample, err error) {
 
 	blockAlign := int(format.BlockAlign)
 	bitsPerSample := int(format.BitsPerSample)
+	if bitsPerSample == 0 || bitsPerSample%8 != 0 {
+		return nil, fmt.Errorf("wav: invalid bits per sample %d", bitsPerSample)
+	}
+	if format.AudioFormat == AudioFormatIEEEFloat && bitsPerSample != 32 {
+		return nil, fmt.Errorf("wav: unsupported IEEE float bits per sample %d", bitsPerSample)
+	}
+	if blockAlign == 0 || blockAlign < numChannels*(bitsPerSample/8) {
+		return nil, fmt.Errorf("wav: invalid block align %d", blockAlign)
+	}
 
 	bytes = make([]byte, numSamples*blockAlign)
 	n, err = io.ReadFull(r, bytes)
